@@ -329,7 +329,29 @@ jobs:
           flutter build apk --release --target-platform android-arm64 --split-per-abi
           popd
           mkdir -p ./android-out
-          mv flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ./android-out/VKDesk-android.apk
+          mv flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ./android-out/VKDesk-android-unsigned.apk
+
+      # Assinatura fixa da VK: sem ela cada build sai com uma chave diferente e o Android
+      # recusa instalar a versão nova por cima. Segredos: ANDROID_KEYSTORE_B64 e ANDROID_KEYSTORE_PASSWORD.
+      - name: Sign APK with VK Desk key
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          cd android-out
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::warning::Segredos ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASSWORD ausentes: APK sai com assinatura de depuração."
+            mv VKDesk-android-unsigned.apk VKDesk-android.apk
+            exit 0
+          fi
+          BT=$(ls -d /usr/local/lib/android/sdk/build-tools/* | sort -V | tail -n 1)
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/vkdesk.jks"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/vkdesk.jks" --ks-key-alias vkdesk \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+            --out VKDesk-android.apk VKDesk-android-unsigned.apk
+          rm -f "$RUNNER_TEMP/vkdesk.jks" VKDesk-android-unsigned.apk VKDesk-android.apk.idsig
+          "$BT/apksigner" verify --print-certs VKDesk-android.apk | grep -i "SHA-256"
 
       - name: Upload build
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

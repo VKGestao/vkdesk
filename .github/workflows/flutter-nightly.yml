@@ -1,9 +1,7 @@
 name: Flutter Nightly Build
 
 on:
-  schedule:
-    # schedule build every night
-    - cron: "0 0 * * *"
+  # VK Desk: agendamento noturno desligado (gastava horas de Actions e falhava); use "VK Desk - Windows x64".
   workflow_dispatch:
 
 permissions:
